@@ -1,6 +1,6 @@
-use std::ops::{Add, AddAssign, Sub};
+use std::ops::{Add, AddAssign};
 
-use crate::{manager::ManagerError, setting::SETTINGS};
+use crate::{manager::ManagerError, settings::CONFIG};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum TetrominoType {
@@ -24,6 +24,22 @@ impl Into<TetrominoType> for &str {
             "t" => TetrominoType::T,
             "z" => TetrominoType::Z,
             _ => panic!("Cannot convert {} into TetrominoType", self),
+        }
+    }
+}
+
+impl Into<u8> for TetrisAction {
+    fn into(self) -> u8 {
+        match self {
+            TetrisAction::C => b'C',
+            TetrisAction::W => b'W',
+            TetrisAction::L => b'L',
+            TetrisAction::R => b'R',
+            TetrisAction::D => b'D',
+            TetrisAction::H => b'H',
+            TetrisAction::E => b'E',
+            TetrisAction::Q => b'Q',
+            TetrisAction::S => b'S'
         }
     }
 }
@@ -164,14 +180,14 @@ impl Tetromino {
     }
 
     pub fn state(&self) -> &TetrominoState {
-        SETTINGS.state(&self.ttype, &self.rotation)
+        CONFIG.state(&self.ttype, &self.rotation)
     }
 
     /// Try to rotate, but don't change the actual states
     pub fn peek_rotate(&self, action: TetrisAction) -> Result<&TetrominoState, ManagerError> {
         match action {
-            TetrisAction::C => Ok(SETTINGS.state(&self.ttype, &self.rotation.clockwise())),
-            TetrisAction::W => Ok(SETTINGS.state(&self.ttype, &self.rotation.counter_clockwise())),
+            TetrisAction::C => Ok(CONFIG.state(&self.ttype, &self.rotation.clockwise())),
+            TetrisAction::W => Ok(CONFIG.state(&self.ttype, &self.rotation.counter_clockwise())),
             _ => Err(ManagerError::ActionError),
         }
     }

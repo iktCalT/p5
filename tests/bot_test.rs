@@ -3,9 +3,9 @@ use std::{sync::mpsc::channel, thread::spawn};
 use p5_tetris::{
     bag_randomizer::BagRandomizer,
     board::Board,
-    bot::{BoardState, CellState, GoodMultiBot, MultiPlayerBot, SimulatorBot, TetrominoType},
+    bot::{GoodMultiBot, MultiPlayerBot, SimulatorBot},
     manager::GameManager,
-    setting::SETTINGS,
+    settings::CONFIG,
 };
 use rand::random;
 
@@ -20,7 +20,7 @@ fn single_bot_test() {
         let (tx, rx) = channel();
         let (tx_outcome, rx_outcome) = channel();
         let board = Board::new(10, 20);
-        let bag_randomizer = BagRandomizer::from_parts(SETTINGS.bag().into_iter(), seed);
+        let bag_randomizer = BagRandomizer::from_parts(CONFIG.bag().into_iter(), seed);
         let mut manager = GameManager::new(20, 10, 15, rx, tx_outcome, board, bag_randomizer);
 
         let handle = spawn(move || manager.run());
@@ -38,7 +38,7 @@ fn single_bot_test() {
                 break;
             }
             let action = bot.get_move(&outcome.0);
-            tx.send((&action).into()).unwrap();
+            tx.send(action).unwrap();
         }
 
         let lines_cleared = handle.join().unwrap().unwrap();

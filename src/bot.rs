@@ -12,7 +12,7 @@ use crate::bag_randomizer::BagRandomizer;
 use crate::board::Board;
 use crate::manager::{GameManager, StepOutcome};
 use crate::multiplayer::MultiplayerManager;
-use crate::setting::{self, SETTINGS, Settings};
+use crate::settings::{CONFIG, Setting};
 use crate::tetromino::{self, Position, Rotation};
 
 pub const WIDTH: usize = 10;
@@ -26,84 +26,8 @@ const ROT_PLANS: [&[TetrisAction]; 4] = [
     &[TetrisAction::W],
 ];
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum TetrominoType {
-    I,
-    J,
-    L,
-    O,
-    S,
-    Z,
-    T,
-}
-
-impl Into<tetromino::TetrominoType> for &TetrominoType {
-    fn into(self) -> tetromino::TetrominoType {
-        match self {
-            TetrominoType::I => tetromino::TetrominoType::I,
-            TetrominoType::J => tetromino::TetrominoType::J,
-            TetrominoType::L => tetromino::TetrominoType::L,
-            TetrominoType::O => tetromino::TetrominoType::O,
-            TetrominoType::S => tetromino::TetrominoType::S,
-            TetrominoType::Z => tetromino::TetrominoType::Z,
-            TetrominoType::T => tetromino::TetrominoType::T,
-        }
-    }
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum TetrisAction {
-    C,
-    W,
-    L,
-    R,
-    D,
-    H,
-    E,
-}
-
-impl Into<tetromino::TetrisAction> for &TetrisAction {
-    fn into(self) -> tetromino::TetrisAction {
-        match self {
-            TetrisAction::C => tetromino::TetrisAction::C,
-            TetrisAction::W => tetromino::TetrisAction::W,
-            TetrisAction::L => tetromino::TetrisAction::L,
-            TetrisAction::R => tetromino::TetrisAction::R,
-            TetrisAction::D => tetromino::TetrisAction::D,
-            TetrisAction::H => tetromino::TetrisAction::H,
-            TetrisAction::E => tetromino::TetrisAction::E,
-        }
-    }
-}
-
-impl Into<TetrisAction> for &tetromino::TetrisAction {
-    fn into(self) -> TetrisAction {
-        match self {
-            tetromino::TetrisAction::C => TetrisAction::C,
-            tetromino::TetrisAction::W => TetrisAction::W,
-            tetromino::TetrisAction::L => TetrisAction::L,
-            tetromino::TetrisAction::R => TetrisAction::R,
-            tetromino::TetrisAction::D => TetrisAction::D,
-            tetromino::TetrisAction::H => TetrisAction::H,
-            tetromino::TetrisAction::E => TetrisAction::E,
-            _ => panic!(),
-        }
-    }
-}
-
-impl Into<u8> for TetrisAction {
-    fn into(self) -> u8 {
-        match self {
-            TetrisAction::C => b'C',
-            TetrisAction::W => b'W',
-            TetrisAction::L => b'L',
-            TetrisAction::R => b'R',
-            TetrisAction::D => b'D',
-            TetrisAction::H => b'H',
-            TetrisAction::E => b'E',
-        }
-    }
-}
+type TetrisAction = crate::tetromino::TetrisAction;
+type TetrominoType = crate::tetromino::TetrominoType;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum CellState {
@@ -195,7 +119,7 @@ impl SimulatorBot {
         rot_idx: usize,
         dx: isize,
     ) -> Option<[(usize, usize); 4]> {
-        let ttype: tetromino::TetrominoType = (&state.tetromino).into();
+        let ttype: tetromino::TetrominoType = state.tetromino;
         let mut cur_rot = Self::usize_to_rotation(state.tetromino_rotation);
         let mut cur_pos = Position(state.tetromino_col as isize, state.tetromino_row as isize);
 
@@ -206,9 +130,9 @@ impl SimulatorBot {
                 TetrisAction::W => cur_rot.counter_clockwise(),
                 _ => unreachable!(),
             };
-            let next_cells = &SETTINGS.state(&ttype, &next_rot).0;
-            let from_kicks = SETTINGS.wall_kick(&ttype, &cur_rot);
-            let to_kicks = SETTINGS.wall_kick(&ttype, &next_rot);
+            let next_cells = &CONFIG.state(&ttype, &next_rot).0;
+            let from_kicks = CONFIG.wall_kick(&ttype, &cur_rot);
+            let to_kicks = CONFIG.wall_kick(&ttype, &next_rot);
 
             let offset = from_kicks
                 .iter()
@@ -221,7 +145,7 @@ impl SimulatorBot {
         }
 
         // check non rotated validity
-        let cells = &SETTINGS.state(&ttype, &cur_rot).0;
+        let cells = &CONFIG.state(&ttype, &cur_rot).0;
         if !Self::is_valid_pos(&state.board, cells, cur_pos) {
             return None;
         }
@@ -363,7 +287,7 @@ pub struct MyBot {
 
 impl SinglePlayerBot for MyBot {
     fn new(config: &Path) -> Self {
-        let cfg = Settings::new(config.into());
+        let cfg = Setting::new(config.into());
         let (tx, rx) = channel::<tetromino::TetrisAction>();
         let (tx_outcome, rx_outcome) = channel();
 
@@ -393,7 +317,7 @@ impl SinglePlayerBot for MyBot {
     }
 
     fn update_with(&mut self, action: TetrisAction) {
-        self.tx.send((&action).into()).unwrap();
+        self.tx.send(action).unwrap();
     }
 }
 
@@ -656,7 +580,7 @@ impl MultiPlayerBot for GoodBot {
     }
 
     fn update_with(&mut self, p_actions: &[TetrisAction]){
-        self.manager.tick((&p_actions[0]).into(), (&p_actions[1]).into());
+        self.manager.tick(p_actions[0], p_actions[1]);
     }
 }
 
@@ -678,6 +602,6 @@ impl MultiPlayerBot for BadBot {
     }
 
     fn update_with(&mut self, p_actions: &[TetrisAction]){
-        self.manager.tick((&p_actions[0]).into(), (&p_actions[1]).into());
+        self.manager.tick(p_actions[0], p_actions[1]);
     }
 }

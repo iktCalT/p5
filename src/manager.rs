@@ -3,7 +3,7 @@ use std::sync::mpsc::{Receiver, Sender};
 
 use crate::board::Board;
 use crate::bot::BoardState;
-use crate::setting::SETTINGS;
+use crate::settings::CONFIG;
 use crate::tetromino::{Position, TetrisAction, Tetromino, TetrominoState, TetrominoType};
 
 use crate::bag_randomizer::BagRandomizer;
@@ -266,11 +266,11 @@ impl GameManager {
     pub fn movement(&mut self, action: TetrisAction) -> Option<bool> {
         match action {
             TetrisAction::C => {
-                let offsets_start = SETTINGS.wall_kick(
+                let offsets_start = CONFIG.wall_kick(
                     &self.curr_tetromino.ttype,
                     &self.curr_tetromino.rotation,
                 );
-                let offsets_end = SETTINGS.wall_kick(
+                let offsets_end = CONFIG.wall_kick(
                     &self.curr_tetromino.ttype,
                     &self.curr_tetromino.rotation.clockwise(),
                 );
@@ -291,7 +291,7 @@ impl GameManager {
                 Some(false)
             }
             TetrisAction::W => {
-                let offsets = SETTINGS.wall_kick(
+                let offsets = CONFIG.wall_kick(
                     &self.curr_tetromino.ttype,
                     &self.curr_tetromino.rotation.counter_clockwise(),
                 );
@@ -354,15 +354,8 @@ impl GameManager {
                 }
             }
         }
-        let tetromino = match self.curr_tetromino.ttype {
-            TetrominoType::I => crate::bot::TetrominoType::I,
-            TetrominoType::J => crate::bot::TetrominoType::J,
-            TetrominoType::L => crate::bot::TetrominoType::L,
-            TetrominoType::O => crate::bot::TetrominoType::O,
-            TetrominoType::S => crate::bot::TetrominoType::S,
-            TetrominoType::T => crate::bot::TetrominoType::T,
-            TetrominoType::Z => crate::bot::TetrominoType::Z,
-        };
+        let tetromino = self.curr_tetromino.ttype;
+        
         crate::bot::BoardState {
             tetromino_row: self.curr_pos.1 as usize,
             tetromino_col: self.curr_pos.0 as usize,

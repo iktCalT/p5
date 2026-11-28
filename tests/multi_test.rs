@@ -1,5 +1,5 @@
 use p5_tetris::multiplayer::MultiplayerManager;
-use p5_tetris::setting::SETTINGS;
+use p5_tetris::settings::CONFIG;
 use p5_tetris::tetromino::{Position, TetrisAction};
 
 // fn test_cfg() -> GameConfig {
@@ -76,7 +76,7 @@ fn newly_sent_garbage_is_not_immediately_applied() {
             .front()
             .unwrap()
             .ticks_till_applied,
-        SETTINGS.garbage_queue_time - 1
+        CONFIG.garbage_queue_time - 1
     );
     // Nothing has landed on p2's board yet.
     assert!(!any_filled(&mp, 1));
@@ -89,15 +89,15 @@ fn ready_garbage_applies_with_a_shared_hole_column() {
     mp.exchange_garbage(0, 3, false, true);
     assert_eq!(rows(&mp, 0), 2);
     // Age it until its timer hits 0 and it is applied to p1's board.
-    age(&mut mp, SETTINGS.garbage_queue_time);
+    age(&mut mp, CONFIG.garbage_queue_time);
     assert_eq!(rows(&mp, 0), 0);
 
     // Both rows are filled except for one shared hole column.
     let board = &mp.players[0].game.board;
-    let holes_row0: Vec<usize> = (0..SETTINGS.width)
+    let holes_row0: Vec<usize> = (0..CONFIG.width)
         .filter(|&c| board.is_empty(&Position(c as isize, 0)))
         .collect();
-    let holes_row1: Vec<usize> = (0..SETTINGS.width)
+    let holes_row1: Vec<usize> = (0..CONFIG.width)
         .filter(|&c| board.is_empty(&Position(c as isize, 1)))
         .collect();
     assert_eq!(holes_row0.len(), 1);
@@ -110,9 +110,9 @@ fn garbage_can_top_out_a_player() {
     let mut mp = MultiplayerManager::new();
     // Send more garbage rows than the playfield is tall: once a row is pushed
     // to or above row `height`, the receiving player tops out.
-    let send = SETTINGS.height + 1;
+    let send = CONFIG.height + 1;
     mp.exchange_garbage(0, send + 1, false, true); // s2 = send
-    age(&mut mp, SETTINGS.garbage_queue_time);
+    age(&mut mp, CONFIG.garbage_queue_time);
     assert!(mp.players[0].topped_out);
     assert!(mp.players.iter().any(|p| p.topped_out));
 }

@@ -11,8 +11,8 @@ use p5_tetris::bot::GarbageLine;
 use p5_tetris::bot::GoodBot;
 use p5_tetris::bot::MultiPlayerBot;
 use p5_tetris::multiplayer::MultiplayerManager;
-use p5_tetris::setting::SETTINGS;
-use p5_tetris::setting::set_resources_dir;
+use p5_tetris::settings::CONFIG;
+use p5_tetris::settings::set_resources_dir;
 use p5_tetris::{
     bag_randomizer::BagRandomizer,
     board::{Board, SPAWN_BUFFER},
@@ -127,13 +127,13 @@ fn single_player(input_path: &PathBuf) {
     let _ = tx.send(TetrisAction::Q);
     drop(tx);
 
-    let bag_randomizer = BagRandomizer::from_parts(SETTINGS.bag().into_iter(), SETTINGS.seed);
-    let board = Board::new(SETTINGS.width, SETTINGS.height);
+    let bag_randomizer = BagRandomizer::from_parts(CONFIG.bag().into_iter(), CONFIG.seed);
+    let board = Board::new(CONFIG.width, CONFIG.height);
 
     let mut manager = GameManager::new(
-        SETTINGS.gravity,
-        SETTINGS.gravity_decrease,
-        SETTINGS.lock_delay,
+        CONFIG.gravity,
+        CONFIG.gravity_decrease,
+        CONFIG.lock_delay,
         rx,
         tx_outcome,
         board,
@@ -162,8 +162,8 @@ fn multi_player(input_paths: &Vec<PathBuf>) {
     // Full 10x22 grid is shown
     let board1 = mp.players[0].game.show_as_string();
     let board2 = mp.players[1].game.show_as_string();
-    let rows1 = board1.lines().take(SPAWN_BUFFER + SETTINGS.height);
-    let rows2 = board2.lines().take(SPAWN_BUFFER + SETTINGS.height);
+    let rows1 = board1.lines().take(SPAWN_BUFFER + CONFIG.height);
+    let rows2 = board2.lines().take(SPAWN_BUFFER + CONFIG.height);
     for (r1, r2) in zip(rows1, rows2) {
         println!("{}    {}", r1, r2);
     }
@@ -183,7 +183,7 @@ fn simulate_multi_bots(mut goodbot_file: File, mut badbot_file: File, resources:
         let (garbage1, garbage2) = (Vec::<GarbageLine>::new(), Vec::<GarbageLine>::new());
         let action1 = goodbot.get_move();
         let action2 = badbot.get_move();
-        manager.tick((&action1).into(), (&action2).into());
+        manager.tick(action1, action2);
 
         goodbot_file
             .write_all(&[Into::<u8>::into(action1)])
@@ -193,8 +193,8 @@ fn simulate_multi_bots(mut goodbot_file: File, mut badbot_file: File, resources:
 
     let board1 = manager.players[0].game.show_as_string();
     let board2 = manager.players[1].game.show_as_string();
-    let rows1 = board1.lines().take(SPAWN_BUFFER + SETTINGS.height);
-    let rows2 = board2.lines().take(SPAWN_BUFFER + SETTINGS.height);
+    let rows1 = board1.lines().take(SPAWN_BUFFER + CONFIG.height);
+    let rows2 = board2.lines().take(SPAWN_BUFFER + CONFIG.height);
     for (r1, r2) in zip(rows1, rows2) {
         println!("{}    {}", r1, r2);
     }
