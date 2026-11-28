@@ -1,13 +1,13 @@
 use std::sync::mpsc::channel;
 
 use p5_tetris::{
-    bag_randomizer::BagRandomizer, board::Board, manager::GameManager, setting::SETTINGS,
+    bag_randomizer::BagRandomizer, board::Board, manager::GameManager, settings::CONFIG,
     tetromino::TetrisAction,
 };
 
 #[test]
 fn test_manager() {
-    let bag = SETTINGS.bag();
+    let bag = CONFIG.bag();
 
     let (tx, rx) = channel::<TetrisAction>();
     let (tx_outcome, rx_outcome) = channel();
@@ -32,7 +32,7 @@ fn test_manager() {
 
 #[test]
 fn test_manager_gravity() {
-    let bag = SETTINGS.bag();
+    let bag = CONFIG.bag();
 
     let (tx, rx) = channel::<TetrisAction>();
     let (tx_outcome, rx_outcome) = channel();
@@ -67,7 +67,7 @@ fn test_manager_gravity() {
 
 #[test]
 fn test_manager_rotate() {
-    let bag = SETTINGS.bag();
+    let bag = CONFIG.bag();
 
     let (tx, rx) = channel::<TetrisAction>();
     let (tx_outcome, rx_outcome) = channel();

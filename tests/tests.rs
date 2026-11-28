@@ -1,8 +1,8 @@
 use std::path::PathBuf;
 
-use p5_tetris::bot::{
-    BoardState, CellState, GoodBot, GoodMultiBot, MultiPlayerBot, MyBot, SimulatorBot, SinglePlayerBot, TetrominoType,
-};
+use p5_tetris::{bot::{
+    BoardState, CellState, GoodBot, GoodMultiBot, MultiPlayerBot, MyBot, SimulatorBot, SinglePlayerBot,
+}, tetromino::TetrisAction};
 
 pub type MySinglePlayerBot = MyBot;
 pub type MyMultiPlayerBot = GoodBot;
@@ -20,5 +20,5 @@ fn create_mut_bot_and_get_any_action_test() {
     let config_path: PathBuf = "resources".into();
     let mut bot = MyMultiPlayerBot::new(&config_path);
     let m = bot.get_move();
-    bot.update_with(&[m, p5_tetris::bot::TetrisAction::E]);
+    bot.update_with(&[m, TetrisAction::E]);
 }

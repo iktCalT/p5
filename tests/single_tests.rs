@@ -4,7 +4,7 @@ use p5_tetris::{
     bag_randomizer::BagRandomizer,
     board::Board,
     manager::GameManager,
-    setting::SETTINGS,
+    settings::CONFIG,
     tetromino::{TetrisAction, TetrominoType},
 };
 
@@ -23,7 +23,7 @@ fn single_player_batch_test() {
 
         // Need to create a new manager, because
         // manager has no "reset game" function for now
-        let bag = SETTINGS.bag();
+        let bag = CONFIG.bag();
 
         let (tx, rx) = channel::<TetrisAction>();
         let (tx_outcome, rx_outcome) = channel();

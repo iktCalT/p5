@@ -8,8 +8,8 @@ pub fn set_resources_dir(dir: PathBuf) {
     let _ = RESOURCES_DIR.set(dir);
 }
 
-pub static SETTINGS: LazyLock<Settings> = LazyLock::new(|| {
-    Settings::new(
+pub static CONFIG: LazyLock<Setting> = LazyLock::new(|| {
+    Setting::new(
         RESOURCES_DIR
             .get()
             .cloned()
@@ -18,7 +18,7 @@ pub static SETTINGS: LazyLock<Settings> = LazyLock::new(|| {
 });
 
 // Read settings from json files
-pub struct Settings {
+pub struct Setting {
     pub width: usize,
     pub height: usize,
     pub gravity: u64,
@@ -31,7 +31,7 @@ pub struct Settings {
     wall_kicks: HashMap<WallKick, Vec<Vec<Position>>>,
 }
 
-impl Settings {
+impl Setting {
     pub fn new(resources_dir: PathBuf) -> Self {
         // bag
         let mut bag = vec![

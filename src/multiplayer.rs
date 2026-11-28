@@ -8,7 +8,7 @@ use crate::bag_randomizer::BagRandomizer;
 use crate::board::Board;
 use crate::bot::{BoardState, GarbageLine};
 use crate::manager::GameManager;
-use crate::setting::SETTINGS;
+use crate::settings::CONFIG;
 use crate::tetromino::TetrisAction;
 
 /// Config shared by both players
@@ -51,7 +51,7 @@ impl MultiplayerManager {
     pub fn new() -> Self {
         Self {
             players: [Self::make_player(), Self::make_player()],
-            garbage_queue_time: SETTINGS.garbage_queue_time,
+            garbage_queue_time: CONFIG.garbage_queue_time,
         }
     }
 
@@ -59,13 +59,13 @@ impl MultiplayerManager {
         // To satisfy `GameManager::new`.
         let (_tx, rx) = channel::<TetrisAction>();
         let (tx_outcome, _rx_outcome) = channel();
-        let board = Board::new(SETTINGS.width, SETTINGS.height);
-        let bag = SETTINGS.bag();
-        let bag_randomizer = BagRandomizer::from_parts(bag.into_iter(), SETTINGS.seed);
+        let board = Board::new(CONFIG.width, CONFIG.height);
+        let bag = CONFIG.bag();
+        let bag_randomizer = BagRandomizer::from_parts(bag.into_iter(), CONFIG.seed);
         let game = GameManager::new(
-            SETTINGS.gravity,
-            SETTINGS.gravity_decrease,
-            SETTINGS.lock_delay,
+            CONFIG.gravity,
+            CONFIG.gravity_decrease,
+            CONFIG.lock_delay,
             rx,
             tx_outcome,
             board,
@@ -74,7 +74,7 @@ impl MultiplayerManager {
         Player {
             game,
             garbage_queue: VecDeque::new(),
-            garbage_rng: Xoshiro128PlusPlus::from_seed(SETTINGS.seed),
+            garbage_rng: Xoshiro128PlusPlus::from_seed(CONFIG.seed),
             topped_out: false,
         }
     }

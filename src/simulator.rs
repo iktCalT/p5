@@ -2,7 +2,7 @@ use crate::board::CellState;
 use crate::board_arr::BoardArr;
 use crate::bot::{HEIGHT, WIDTH};
 use crate::manager::{ManagerError, StepOutcome};
-use crate::setting::SETTINGS;
+use crate::settings::CONFIG;
 use crate::tetromino::{Position, TetrisAction, Tetromino, TetrominoState};
 
 struct SimulationResult {
@@ -34,9 +34,9 @@ impl<'a> Simulator<'a> {
         Self {
             actions,
             time,
-            gravity: SETTINGS.gravity,
-            gravity_decrease: SETTINGS.gravity_decrease,
-            lock_delay: SETTINGS.lock_delay,
+            gravity: CONFIG.gravity,
+            gravity_decrease: CONFIG.gravity_decrease,
+            lock_delay: CONFIG.lock_delay,
             board: BoardArr::from(board),
             curr_pos: position.clone(),
             curr_tetromino: tetromino.clone(),
@@ -73,7 +73,7 @@ impl<'a> Simulator<'a> {
 
     /// For debugging
     fn show_with_tetromino(&self) {
-        let cells = SETTINGS
+        let cells = CONFIG
             .state(&self.curr_tetromino.ttype, &self.curr_tetromino.rotation)
             .0
             .iter()
@@ -188,7 +188,7 @@ impl<'a> Simulator<'a> {
     pub fn movement(&mut self, action: TetrisAction) -> Option<bool> {
         match action {
             TetrisAction::C => {
-                let offsets = SETTINGS.wall_kick(
+                let offsets = CONFIG.wall_kick(
                     &self.curr_tetromino.ttype,
                     &self.curr_tetromino.rotation.clockwise(),
                 );
@@ -206,7 +206,7 @@ impl<'a> Simulator<'a> {
                 Some(false)
             }
             TetrisAction::W => {
-                let offsets = SETTINGS.wall_kick(
+                let offsets = CONFIG.wall_kick(
                     &self.curr_tetromino.ttype,
                     &self.curr_tetromino.rotation.counter_clockwise(),
                 );
