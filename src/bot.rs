@@ -162,7 +162,7 @@ impl SimulatorBot {
         match rotation_type % 4 {
             0 => Rotation::Origin,
             1 => Rotation::Right,
-            2 => Rotation::Inverse,
+            2 => Rotation::Inversion,
             3 => Rotation::Left,
             _ => panic!(),
         }

@@ -1,4 +1,4 @@
-use std::ops::{Add, AddAssign};
+use std::ops::{Add, AddAssign, Sub};
 
 use crate::{manager::ManagerError, setting::SETTINGS};
 
@@ -87,7 +87,7 @@ impl Into<TetrisAction> for char {
 pub enum Rotation {
     Origin = 0,
     Right = 1,
-    Inverse = 2,
+    Inversion = 2,
     Left = 3,
 }
 
@@ -95,8 +95,8 @@ impl Rotation {
     pub fn clockwise(&self) -> Rotation {
         match self {
             Rotation::Origin => Rotation::Right,
-            Rotation::Right => Rotation::Inverse,
-            Rotation::Inverse => Rotation::Left,
+            Rotation::Right => Rotation::Inversion,
+            Rotation::Inversion => Rotation::Left,
             Rotation::Left => Rotation::Origin,
         }
     }
@@ -105,8 +105,8 @@ impl Rotation {
         match self {
             Rotation::Origin => Rotation::Left,
             Rotation::Right => Rotation::Origin,
-            Rotation::Inverse => Rotation::Right,
-            Rotation::Left => Rotation::Inverse,
+            Rotation::Inversion => Rotation::Right,
+            Rotation::Left => Rotation::Inversion,
         }
     }
 }

@@ -1,3 +1,4 @@
+use std::iter::zip;
 use std::sync::mpsc::{Receiver, Sender};
 
 use crate::board::Board;
@@ -265,18 +266,25 @@ impl GameManager {
     pub fn movement(&mut self, action: TetrisAction) -> Option<bool> {
         match action {
             TetrisAction::C => {
-                let offsets = SETTINGS.wall_kick(
+                let offsets_start = SETTINGS.wall_kick(
+                    &self.curr_tetromino.ttype,
+                    &self.curr_tetromino.rotation,
+                );
+                let offsets_end = SETTINGS.wall_kick(
                     &self.curr_tetromino.ttype,
                     &self.curr_tetromino.rotation.clockwise(),
                 );
+
+                let offsets = zip(offsets_start, offsets_end)
+                    .map(|(&s, &e)| Position(s.0 - e.0, s.1 - e.1));
 
                 for offset in offsets {
                     let Ok(new_state) = self.curr_tetromino.peek_rotate(action) else {
                         continue;
                     };
-                    if self.is_valid_state(&new_state, *offset) {
+                    if self.is_valid_state(&new_state, offset) {
                         self.curr_tetromino.rotate(action).unwrap();
-                        self.curr_pos += *offset;
+                        self.curr_pos += offset;
                         return Some(true);
                     }
                 }
