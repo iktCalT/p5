@@ -291,18 +291,25 @@ impl GameManager {
                 Some(false)
             }
             TetrisAction::W => {
-                let offsets = CONFIG.wall_kick(
+                let offsets_start = CONFIG.wall_kick(
+                    &self.curr_tetromino.ttype,
+                    &self.curr_tetromino.rotation,
+                );
+                let offsets_end = CONFIG.wall_kick(
                     &self.curr_tetromino.ttype,
                     &self.curr_tetromino.rotation.counter_clockwise(),
                 );
+
+                let offsets = zip(offsets_start, offsets_end)
+                    .map(|(&s, &e)| Position(s.0 - e.0, s.1 - e.1));
 
                 for offset in offsets {
                     let Ok(new_state) = self.curr_tetromino.peek_rotate(action) else {
                         continue;
                     };
-                    if self.is_valid_state(&new_state, *offset) {
+                    if self.is_valid_state(&new_state, offset) {
                         self.curr_tetromino.rotate(action).unwrap();
-                        self.curr_pos += *offset;
+                        self.curr_pos += offset;
                         return Some(true);
                     }
                 }
