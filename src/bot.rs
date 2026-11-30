@@ -1,18 +1,19 @@
 use std::collections::VecDeque;
 use std::path::Path;
-use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::Arc;
+use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread::{self, JoinHandle};
 
 use crate::bag_randomizer::BagRandomizer;
-use crate::board::{Board, SPAWN_BUFFER};
+use crate::board::Board;
 use crate::manager::GameManager;
 use crate::multiplayer::MultiplayerManager;
-use crate::setting::{Settings};
-use crate::simulator::{Simulator};
+use crate::setting::Settings;
+use crate::simulator::Simulator;
 use crate::tetromino::{Position, Rotation, Tetromino};
 
 const NUM_WORKERS: usize = 8;
+const COL_BUFFER: usize = 4;
 const ROT_PLANS: [&[TetrisAction]; 4] = [
     &[],
     &[TetrisAction::C],
@@ -57,7 +58,7 @@ impl Worker {
             let mut best: Option<(usize, f64)> = None;
 
             for task_id in (self.id..tasks.total_num).step_by(NUM_WORKERS) {
-                let actions = Bot::actions_from_id(task_id, tasks.board.width);
+                let actions = Bot::actions_from_id(task_id, tasks.position.x);
                 let Some((tetromino, position)) = self.simulate(
                     &actions,
                     &tasks.board,
@@ -81,13 +82,14 @@ impl Worker {
         }
     }
 
-    fn simulate(&self,
-            actions: &Vec<TetrisAction>,
-            board: &Board,
-            time: u64,
-            position: &Position,
-            tetromino: &Tetromino
-            ) -> Option<(Tetromino, Position)> {
+    fn simulate(
+        &self,
+        actions: &Vec<TetrisAction>,
+        board: &Board,
+        time: u64,
+        position: &Position,
+        tetromino: &Tetromino,
+    ) -> Option<(Tetromino, Position)> {
         let mut simulator = Simulator::new(actions, board, time, position, tetromino);
         simulator.simulate()
     }
@@ -122,7 +124,11 @@ impl Bot {
             tasks_txs.push(task_tx);
 
             workers.push(thread::spawn(move || {
-                let worker = Worker { id, task_rx, result_tx: res_tx };
+                let worker = Worker {
+                    id,
+                    task_rx,
+                    result_tx: res_tx,
+                };
                 worker.run(settings_clone);
             }));
         }
@@ -137,16 +143,22 @@ impl Bot {
         }
     }
 
-    pub fn next_move(&mut self, time: u64, tetromino: Tetromino, position: Position, board: Board) -> TetrisAction {
+    pub fn next_move(
+        &mut self,
+        time: u64,
+        tetromino: Tetromino,
+        position: Position,
+        board: Board,
+    ) -> TetrisAction {
         match self.bot_type {
             BotType::SinglePlayer => {
                 if self.plan.is_empty() {
-                    let tasks = Tasks { 
-                        total_num: Bot::total_tasks(&self), 
-                        time, 
-                        tetromino, 
-                        position, 
-                        board 
+                    let tasks = Tasks {
+                        total_num: Bot::total_tasks(&self),
+                        time,
+                        tetromino,
+                        position,
+                        board,
                     };
                     let actions = self.search(tasks);
                     self.plan = VecDeque::from(actions);
@@ -156,12 +168,12 @@ impl Bot {
                 }
             }
             BotType::Multiplayer => {
-                let tasks = Tasks { 
-                    total_num: Bot::total_tasks(&self), 
-                    time, 
-                    tetromino, 
-                    position, 
-                    board 
+                let tasks = Tasks {
+                    total_num: Bot::total_tasks(&self),
+                    time,
+                    tetromino,
+                    position,
+                    board,
                 };
                 let actions = self.search(tasks);
                 self.plan = VecDeque::from(actions);
@@ -171,7 +183,7 @@ impl Bot {
     }
 
     fn search(&self, tasks: Tasks) -> Vec<TetrisAction> {
-        let width = tasks.board.width;
+        let x = tasks.position.x;
         let batch = Arc::new(tasks);
 
         // only send pointer to tasks
@@ -190,17 +202,17 @@ impl Bot {
             }
         }
 
-        Self::actions_from_id(best_task_id, width)
+        Self::actions_from_id(best_task_id, x)
     }
 
     fn total_tasks(&self) -> usize {
         // Add 2 cols left and right
-        4 * (self.settings.width + SPAWN_BUFFER)
+        4 * (self.settings.width + COL_BUFFER)
     }
 
-    fn actions_from_id(task_id: usize, width: usize) -> Vec<TetrisAction> {
+    fn actions_from_id(task_id: usize, x: isize) -> Vec<TetrisAction> {
         let rot_idx = task_id % 4;
-        let dx = (task_id / 4) as isize - ((width - 1) / 2) as isize;
+        let dx = (task_id / 4) as isize - x;
         Bot::build_plan(rot_idx, dx)
     }
 
@@ -231,8 +243,14 @@ impl Bot {
 
         let width = board.width;
         let height = board.height;
-        let landed = settings.state(&tetromino.ttype, &tetromino.rotation).0.clone();
-        let landed = landed.iter().map(|&cell| cell + *position).collect::<Vec<Position>>();
+        let landed = settings
+            .state(&tetromino.ttype, &tetromino.rotation)
+            .0
+            .clone();
+        let landed = landed
+            .iter()
+            .map(|&cell| cell + *position)
+            .collect::<Vec<Position>>();
 
         let mut aggregate_height: usize = 0;
         let mut cleared_lines: usize = 0;
@@ -244,7 +262,7 @@ impl Bot {
         for row in (0..height).rev() {
             let mut clear = true;
             for col in 0..width {
-                let pos = Position(col as isize, row as isize);
+                let pos = Position{ x: col as isize, y: row as isize };
                 let filled = !board.is_empty(&pos) || landed.contains(&pos);
                 if !filled {
                     clear = false;
@@ -306,40 +324,37 @@ impl SinglePlayerBot for SingleBot {
     fn new(config: &Path) -> Self {
         // Create manager
         let settings = Settings::new(config.to_path_buf());
-        
+
         let (_action_tx, action_rx) = channel::<TetrisAction>();
-        let (outcome_tx, _outcome_rx) = channel();
         let manager = GameManager::new(
-            settings.gravity, 
-            settings.gravity_decrease, 
-            settings.lock_delay, 
-            action_rx, 
-            outcome_tx, 
-            Board::new(settings.width, settings.height), 
-            BagRandomizer::from_parts(settings.bag().into_iter(), settings.seed)
+            settings.gravity,
+            settings.gravity_decrease,
+            settings.lock_delay,
+            action_rx,
+            Board::new(settings.width, settings.height),
+            BagRandomizer::from_parts(settings.bag().into_iter(), settings.seed),
         );
 
         // Create Bot
         let bot = Bot::new(config, BotType::SinglePlayer);
 
-        Self {
-            manager,
-            bot
-        }
+        Self { manager, bot }
     }
 
     fn get_move(&mut self) -> TetrisAction {
         let (topped_out, time, tetromino, position) = self.manager.status();
         if topped_out {
-            return TetrisAction::E
+            return TetrisAction::E;
         }
 
-        if position == GameManager::spawn_position(self.manager.board()) 
-            && tetromino.rotation == Rotation::Origin {
+        if position == GameManager::spawn_position(self.manager.board())
+            && tetromino.rotation == Rotation::Origin
+        {
             self.bot.plan.clear();
         }
 
-        self.bot.next_move(time, tetromino, position, self.manager.board().clone())
+        self.bot
+            .next_move(time, tetromino, position, self.manager.board().clone())
     }
 
     fn update_with(&mut self, action: TetrisAction) {
@@ -369,7 +384,7 @@ pub trait MultiPlayerBot {
 /// The GOOD multiplayer bot
 pub struct MultiBot {
     bot: Bot,
-    manager: MultiplayerManager
+    manager: MultiplayerManager,
 }
 
 impl MultiPlayerBot for MultiBot {
@@ -380,10 +395,7 @@ impl MultiPlayerBot for MultiBot {
         // Create Bot
         let bot = Bot::new(config, BotType::Multiplayer);
 
-        Self {
-            manager,
-            bot
-        }
+        Self { manager, bot }
     }
 
     fn get_move(&mut self) -> TetrisAction {
@@ -393,12 +405,14 @@ impl MultiPlayerBot for MultiBot {
             return TetrisAction::E;
         }
 
-        if position == GameManager::spawn_position(self_manager.board()) 
-            && tetromino.rotation == Rotation::Origin {
+        if position == GameManager::spawn_position(self_manager.board())
+            && tetromino.rotation == Rotation::Origin
+        {
             self.bot.plan.clear();
         }
 
-        self.bot.next_move(time, tetromino, position, self_manager.board().clone())
+        self.bot
+            .next_move(time, tetromino, position, self_manager.board().clone())
     }
 
     fn update_with(&mut self, p_actions: &[TetrisAction]) {
@@ -408,7 +422,7 @@ impl MultiPlayerBot for MultiBot {
 
 /// The BAD multiplayer bot
 pub struct BadMultiBot {
-    manager: MultiplayerManager
+    manager: MultiplayerManager,
 }
 
 impl MultiPlayerBot for BadMultiBot {
@@ -417,16 +431,14 @@ impl MultiPlayerBot for BadMultiBot {
         let settings = Settings::new(config.to_path_buf());
         let manager = MultiplayerManager::new(settings.seed);
 
-        Self {
-            manager,
-        }
+        Self { manager }
     }
 
     fn get_move(&mut self) -> TetrisAction {
         TetrisAction::H
     }
 
-    fn update_with(&mut self, p_actions: &[TetrisAction]){
+    fn update_with(&mut self, p_actions: &[TetrisAction]) {
         self.manager.tick(p_actions[0], p_actions[1]);
     }
 }

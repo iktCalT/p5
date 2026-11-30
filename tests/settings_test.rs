@@ -6,14 +6,14 @@ use p5_tetris::{
 #[test]
 fn settings_states_test() {
     println!("States: {:#?}", SETTINGS.__states());
-    let L_state_right = TetrominoState(vec![
-        Position(0, 1),
-        Position(0, 0),
-        Position(0, -1),
-        Position(1, -1),
+    let l_state_right = TetrominoState(vec![
+        Position{ x: 0, y: 1 },
+        Position{ x: 0, y: 0 },
+        Position{ x: 0, y: -1 },
+        Position{ x: 1, y: -1 },
     ]);
     assert_eq!(
-        &L_state_right,
+        &l_state_right,
         SETTINGS.state(&TetrominoType::L, &Rotation::Right)
     )
 }
@@ -21,15 +21,15 @@ fn settings_states_test() {
 #[test]
 fn settings_wall_kicks_test() {
     println!("States: {:#?}", SETTINGS.__wall_kicks());
-    let Normal_wall_kick_right = vec![
-        Position(0, 0),
-        Position(1, 0),
-        Position(1, -1),
-        Position(0, 2),
-        Position(1, 2),
+    let normal_wall_kick_right = vec![
+        Position{ x: 0, y: 0 },
+        Position{ x: 1, y: 0 },
+        Position{ x: 1, y: -1},
+        Position{ x: 0, y: 2 },
+        Position{ x: 1, y: 2 },
     ];
     assert_eq!(
-        &Normal_wall_kick_right,
+        &normal_wall_kick_right,
         SETTINGS.wall_kick(&TetrominoType::L, &Rotation::Right)
     )
 }
