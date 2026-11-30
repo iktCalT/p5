@@ -1,7 +1,7 @@
 use std::iter::zip;
-use std::sync::mpsc::{Receiver, Sender};
+use std::sync::mpsc::Receiver;
 
-use crate::board::{Board, CellState};
+use crate::board::Board;
 use crate::setting::SETTINGS;
 use crate::tetromino::{Position, TetrisAction, Tetromino, TetrominoState, TetrominoType};
 
@@ -30,7 +30,6 @@ pub struct StepOutcome {
 
 pub struct GameManager {
     rx: Receiver<TetrisAction>,
-    tx: Sender<StepOutcome>,
     /// Frames elapsed since the current piece was last forced down by gravity.
     time: u64,
     gravity: u64,
@@ -52,7 +51,6 @@ impl GameManager {
         gravity_decrease: u64,
         lock_delay: u64,
         rx: Receiver<TetrisAction>,
-        tx: Sender<StepOutcome>,
         board: Board,
         mut bag_randomizer: BagRandomizer<TetrominoType>,
     ) -> Self {
@@ -63,7 +61,6 @@ impl GameManager {
 
         Self {
             rx,
-            tx,
             time: 0,
             gravity,
             gravity_decrease,
@@ -117,7 +114,7 @@ impl GameManager {
     }
 
     /// Advances the game by exactly one frame for the given action and return report.
-    //  For accomodating Multiplayer!
+    //  For accommodating Multiplayer!
     /// A coordinator can `step` several boards in lockstep and react to
     // `lines_cleared` / `topped_out` between frames.
     pub fn step(&mut self, action: TetrisAction) -> Result<StepOutcome, ManagerError> {
@@ -149,7 +146,7 @@ impl GameManager {
 
         let can_down = self.can_move_down();
         if can_down && self.time >= effective_gravity {
-            self.position += Position(0, -1);
+            self.position += Position{ x: 0, y: -1 };
             self.time = 0;
         } else if !can_down && self.time >= self.lock_delay {
             // The piece has rested on the ground for `lock_delay` frames.
@@ -161,7 +158,11 @@ impl GameManager {
             return result;
         }
 
-        Ok(StepOutcome { lines_cleared: 0, topped_out: false, locked: false })
+        Ok(StepOutcome {
+            lines_cleared: 0,
+            topped_out: false,
+            locked: false,
+        })
     }
 
     pub fn lines_cleared(&self) -> usize {
@@ -182,19 +183,30 @@ impl GameManager {
 
     /// return (topped_out, time, tetromino, position)
     pub fn status(&self) -> (bool, u64, Tetromino, Position) {
-        (self.topped_out, self.time, self.tetromino.clone(), self.position)
+        (
+            self.topped_out,
+            self.time,
+            self.tetromino.clone(),
+            self.position,
+        )
     }
 
     /// Column/row a new piece spawns at Position of horizontally centered, at the top of
     /// the playfield (row `height`).
     pub fn spawn_position(board: &Board) -> Position {
-        Position(((board.width - 1) / 2) as isize, board.height as isize)
+        Position { 
+            x: ((board.width - 1) / 2) as isize, 
+            y: board.height as isize 
+        }
     }
 
     /// True if the current piece can fall one more row without hitting the
     /// floor or a filled cell.
     fn can_move_down(&self) -> bool {
-        self.is_valid_state(self.tetromino.state(), Position(0, -1))
+        self.is_valid_state(
+            self.tetromino.state(),
+            Position{ x: 0, y: -1}
+        )
     }
     /// Fills the current piece into the board.
     // `Ok(true)` if the player topped out (game over)
@@ -260,17 +272,14 @@ impl GameManager {
     pub fn movement(&mut self, action: TetrisAction) -> Option<bool> {
         match action {
             TetrisAction::C => {
-                let offsets_start = SETTINGS.wall_kick(
-                    &self.tetromino.ttype,
-                    &self.tetromino.rotation,
-                );
-                let offsets_end = SETTINGS.wall_kick(
-                    &self.tetromino.ttype,
-                    &self.tetromino.rotation.clockwise(),
-                );
+                let offsets_start =
+                    SETTINGS.wall_kick(&self.tetromino.ttype, &self.tetromino.rotation);
+                let offsets_end =
+                    SETTINGS.wall_kick(&self.tetromino.ttype, &self.tetromino.rotation.clockwise());
 
-                let offsets = zip(offsets_start, offsets_end)
-                    .map(|(&s, &e)| Position(s.0 - e.0, s.1 - e.1));
+                let offsets =
+                    zip(offsets_start, offsets_end)
+                    .map(|(&s, &e)| Position{ x: s.x - e.x, y: s.y - e.y });
 
                 for offset in offsets {
                     let Ok(new_state) = self.tetromino.peek_rotate(action) else {
@@ -285,17 +294,16 @@ impl GameManager {
                 Some(false)
             }
             TetrisAction::W => {
-                let offsets_start = SETTINGS.wall_kick(
-                    &self.tetromino.ttype,
-                    &self.tetromino.rotation,
-                );
+                let offsets_start =
+                    SETTINGS.wall_kick(&self.tetromino.ttype, &self.tetromino.rotation);
                 let offsets_end = SETTINGS.wall_kick(
                     &self.tetromino.ttype,
                     &self.tetromino.rotation.counter_clockwise(),
                 );
 
-                let offsets = zip(offsets_start, offsets_end)
-                    .map(|(&s, &e)| Position(s.0 - e.0, s.1 - e.1));
+                let offsets =
+                    zip(offsets_start, offsets_end)
+                    .map(|(&s, &e)| Position{ x: s.x - e.x, y: s.y - e.y });
 
                 for offset in offsets {
                     let Ok(new_state) = self.tetromino.peek_rotate(action) else {
@@ -316,7 +324,7 @@ impl GameManager {
                 Some(true)
             }
             TetrisAction::L => {
-                let offset = Position(-1, 0);
+                let offset = Position{ x: -1, y: 0 };
                 if self.is_valid_state(&self.tetromino.state(), offset) {
                     self.position += offset;
                     return Some(true);
@@ -324,7 +332,7 @@ impl GameManager {
                 Some(false)
             }
             TetrisAction::R => {
-                let offset = Position(1, 0);
+                let offset = Position{ x: 1, y: 0 };
 
                 if self.is_valid_state(&self.tetromino.state(), offset) {
                     self.position += offset;
@@ -334,11 +342,11 @@ impl GameManager {
             }
             TetrisAction::E => Some(true),
             TetrisAction::H => {
-                let mut offset = Position(0, -1);
+                let mut offset = Position{ x: 0, y: -1 };
                 while self.is_valid_state(&self.tetromino.state(), offset) {
-                    offset += Position(0, -1);
+                    offset += Position{ x: 0, y: -1 };
                 }
-                self.position += offset + Position(0, 1);
+                self.position += offset + Position{ x: 0, y: 1 };
                 None
             }
             // obsolete
