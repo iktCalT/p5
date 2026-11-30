@@ -1,25 +1,39 @@
 use std::sync::mpsc::channel;
 
 use p5_tetris::{
-    bag_randomizer::BagRandomizer, board::Board, manager::GameManager, settings::CONFIG,
+    bag_randomizer::BagRandomizer, board::Board, manager::GameManager, setting::SETTINGS,
     tetromino::TetrisAction,
 };
 
 #[test]
 fn test_manager() {
-    let bag = CONFIG.bag();
-
     let (tx, rx) = channel::<TetrisAction>();
     let (tx_outcome, rx_outcome) = channel();
 
-    let seed: [u8; 16] = [6, 7, 6, 7, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4];
-    let bag_randomizer = BagRandomizer::from_parts(bag.into_iter(), seed);
+    let bag_randomizer = BagRandomizer::from_parts(SETTINGS.bag().into_iter(), SETTINGS.seed);
+    let board = Board::new(10, 20);
+
+    let mut manager = GameManager::new(20, 10, 15, rx, tx_outcome, board, bag_randomizer);
+    
+    manager.step(TetrisAction::H);
+    manager.step(TetrisAction::H);
+    manager.step(TetrisAction::H);
+    manager.show();
+
+}
+
+#[test]
+fn test_manager_auto_runner() {
+    let (tx, rx) = channel::<TetrisAction>();
+    let (tx_outcome, rx_outcome) = channel();
+
+    let bag_randomizer = BagRandomizer::from_parts(SETTINGS.bag().into_iter(), SETTINGS.seed);
     let board = Board::new(10, 20);
 
     let mut manager = GameManager::new(20, 10, 15, rx, tx_outcome, board, bag_randomizer);
 
     let handle = std::thread::spawn(move || {
-        manager.run().unwrap();
+        manager.auto_run().unwrap();
         manager.show();
     });
 
@@ -32,7 +46,7 @@ fn test_manager() {
 
 #[test]
 fn test_manager_gravity() {
-    let bag = CONFIG.bag();
+    let bag = SETTINGS.bag();
 
     let (tx, rx) = channel::<TetrisAction>();
     let (tx_outcome, rx_outcome) = channel();
@@ -45,7 +59,7 @@ fn test_manager_gravity() {
 
     let handle = std::thread::spawn(move || {
         manager.show_with_tetromino();
-        manager.run().unwrap();
+        manager.auto_run().unwrap();
         manager.show_with_tetromino();
     });
 
@@ -67,7 +81,7 @@ fn test_manager_gravity() {
 
 #[test]
 fn test_manager_rotate() {
-    let bag = CONFIG.bag();
+    let bag = SETTINGS.bag();
 
     let (tx, rx) = channel::<TetrisAction>();
     let (tx_outcome, rx_outcome) = channel();
@@ -79,7 +93,7 @@ fn test_manager_rotate() {
     let mut manager = GameManager::new(20, 10, 15, rx, tx_outcome, board, bag_randomizer);
 
     let handle = std::thread::spawn(move || {
-        manager.run().unwrap();
+        manager.auto_run().unwrap();
         manager.show_with_tetromino();
     });
 

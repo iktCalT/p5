@@ -1,14 +1,20 @@
-use crate::board::CellState;
-use crate::board_arr::BoardArr;
-use crate::bot::{HEIGHT, WIDTH};
+use std::iter::zip;
+
+use crate::board::Board;
+use crate::board_light::BoardLight;
 use crate::manager::{ManagerError, StepOutcome};
-use crate::settings::CONFIG;
+use crate::setting::SETTINGS;
 use crate::tetromino::{Position, TetrisAction, Tetromino, TetrominoState};
 
-struct SimulationResult {
-    tetromino: Tetromino,
-    position: Position,
-    last_step_outcome: Option<StepOutcome>,
+// pub struct SimulationResult {
+//     tetromino: Tetromino,
+//     position: Position,
+//     last_step_outcome: Option<StepOutcome>,
+// }
+
+pub enum SimulatorError {
+    CannotFinishPlan,
+    ManagerError
 }
 
 /// A light-weight GameManager
@@ -18,15 +24,15 @@ pub struct Simulator<'a> {
     gravity: u64,
     gravity_decrease: u64,
     lock_delay: u64,
-    board: BoardArr<'a>,
-    curr_pos: Position,
-    curr_tetromino: Tetromino,
+    board: BoardLight<'a>,
+    position: Position,
+    tetromino: Tetromino,
 }
 
 impl<'a> Simulator<'a> {
     pub fn new(
         actions: &'a Vec<TetrisAction>,
-        board: &'a [[CellState; WIDTH]; HEIGHT],
+        board: &'a Board,
         time: u64,
         position: &Position,
         tetromino: &Tetromino,
@@ -34,19 +40,18 @@ impl<'a> Simulator<'a> {
         Self {
             actions,
             time,
-            gravity: CONFIG.gravity,
-            gravity_decrease: CONFIG.gravity_decrease,
-            lock_delay: CONFIG.lock_delay,
-            board: BoardArr::from(board),
-            curr_pos: position.clone(),
-            curr_tetromino: tetromino.clone(),
+            gravity: SETTINGS.gravity,
+            gravity_decrease: SETTINGS.gravity_decrease,
+            lock_delay: SETTINGS.lock_delay,
+            board: BoardLight::from(board),
+            position: position.clone(),
+            tetromino: tetromino.clone(),
         }
     }
 
     /// return None if cannot finish all actions (except for soft/hard drop)
-    /// return Some(SimulationResult) otherwise
-    pub fn simulate(&mut self) -> Option<SimulationResult> {
-        let mut last_step_outcome = None;
+    /// return Some((Tetromino, Position)) otherwise
+    pub fn simulate(&mut self) -> Option<(Tetromino, Position)> {
         for action in self.actions {
             if action == &TetrisAction::Q {
                 panic!("Should not pass TetrisAction::Q into simulator.")
@@ -61,29 +66,31 @@ impl<'a> Simulator<'a> {
                 return None;
             };
 
-            last_step_outcome = Some(step_result);
+            if step_result.topped_out {
+                return None;
+            }
+
+            if step_result.locked {
+                break;
+            }
         }
 
-        Some(SimulationResult {
-            tetromino: self.curr_tetromino.clone(),
-            position: self.curr_pos,
-            last_step_outcome,
-        })
+        Some((self.tetromino.clone(), self.position))
     }
 
     /// For debugging
     fn show_with_tetromino(&self) {
-        let cells = CONFIG
-            .state(&self.curr_tetromino.ttype, &self.curr_tetromino.rotation)
+        let cells = SETTINGS
+            .state(&self.tetromino.ttype, &self.tetromino.rotation)
             .0
             .iter()
-            .map(|offset| *offset + self.curr_pos)
+            .map(|offset| *offset + self.position)
             .collect::<Vec<Position>>();
 
-        for r in (0..HEIGHT).rev() {
-            for c in 0..WIDTH {
-                if cells.contains(&Position(r as isize, c as isize))
-                    || self.board.0.get(r).unwrap().get(c).unwrap() == &CellState::Filled
+        for r in (0..self.board.0.height).rev() {
+            for c in 0..self.board.0.width {
+                let pos = Position(r as isize, c as isize);
+                if cells.contains(&pos) || !self.board.is_empty(&pos)
                 {
                     print!("o")
                 }
@@ -96,13 +103,23 @@ impl<'a> Simulator<'a> {
     //  For accomodating Multiplayer!
     /// A coordinator can `step` several boards in lockstep and react to
     // `lines_cleared` / `topped_out` between frames.
-    pub fn step(&mut self, action: TetrisAction) -> Result<StepOutcome, ManagerError> {
+    pub fn step(&mut self, action: TetrisAction) -> Result<StepOutcome, SimulatorError> {
         // (2) Perform the action for this frame.
         // Soft (D) lowers gravity & cont;
         // Hard (H) moves piece to the floor and returns None.
         let soft_drop = action == TetrisAction::D;
-        if self.movement(action).is_none() {
-            return self.simulate_lock_piece();
+        // simulator.rs -> Simulator::step
+        let soft_drop = action == TetrisAction::D;
+        match self.movement(action) {
+            None => {
+                return self
+                    .simulate_lock_piece()
+                    .map_err(|_| SimulatorError::ManagerError);
+            }
+            Some(false) => {
+                return Err(SimulatorError::CannotFinishPlan);
+            }
+            Some(true) => {}
         }
 
         // (3) Advance gravity / lock delay.
@@ -116,20 +133,23 @@ impl<'a> Simulator<'a> {
 
         let can_down = self.can_move_down();
         if can_down && self.time >= effective_gravity {
-            self.curr_pos += Position(0, -1);
+            self.position += Position(0, -1);
             self.time = 0;
         } else if !can_down && self.time >= self.lock_delay {
             // The piece has rested on the ground for `lock_delay` frames.
-            return self.simulate_lock_piece();
+            let Ok(result) = self.simulate_lock_piece() else {
+                return Err(SimulatorError::ManagerError);
+            };
+            return Ok(result);
         }
 
-        Ok(StepOutcome::default())
+        Ok(StepOutcome { lines_cleared: 0, topped_out: false, locked: false })
     }
 
     /// True if the current piece can fall one more row without hitting the
     /// floor or a filled cell.
     fn can_move_down(&self) -> bool {
-        self.is_valid_state(self.curr_tetromino.state(), Position(0, -1))
+        self.is_valid_state(self.tetromino.state(), Position(0, -1))
     }
 
     /// Simulate lock piece, but don't modify board
@@ -137,11 +157,11 @@ impl<'a> Simulator<'a> {
     // Otherwise clears lines, draws the next piece and returns `Ok(false)`.
     fn simulate_lock_piece(&mut self) -> Result<StepOutcome, ManagerError> {
         let cells: Vec<Position> = self
-            .curr_tetromino
+            .tetromino
             .state()
             .0
             .iter()
-            .map(|point| self.curr_pos + point.clone())
+            .map(|point| self.position + point.clone())
             .collect();
 
         let mut topped_out = false;
@@ -154,26 +174,16 @@ impl<'a> Simulator<'a> {
             }
         }
 
-        if topped_out {
-            return Ok(StepOutcome {
-                topped_out: true,
-                lines_cleared: 0,
-                locked: true,
-            });
-        }
-
-        let lines_cleared = self.board.eliminated_lines();
-
         Ok(StepOutcome {
-            topped_out: false,
-            lines_cleared,
+            topped_out,
+            lines_cleared: 0, // In simulation, lines_cleared will always be 0
             locked: true,
         })
     }
 
-    // Check if next state valid
+    /// Check if next state valid
     fn is_valid_state(&self, new_state: &TetrominoState, offset: Position) -> bool {
-        let new_position = self.curr_pos + offset;
+        let new_position = self.position + offset;
         for point in &new_state.0 {
             if !self.board.is_empty(&(new_position + point.clone())) {
                 return false;
@@ -188,36 +198,50 @@ impl<'a> Simulator<'a> {
     pub fn movement(&mut self, action: TetrisAction) -> Option<bool> {
         match action {
             TetrisAction::C => {
-                let offsets = CONFIG.wall_kick(
-                    &self.curr_tetromino.ttype,
-                    &self.curr_tetromino.rotation.clockwise(),
+                let offsets_start = SETTINGS.wall_kick(
+                    &self.tetromino.ttype,
+                    &self.tetromino.rotation,
+                );
+                let offsets_end = SETTINGS.wall_kick(
+                    &self.tetromino.ttype,
+                    &self.tetromino.rotation.clockwise(),
                 );
 
+                let offsets = zip(offsets_start, offsets_end)
+                    .map(|(&s, &e)| Position(s.0 - e.0, s.1 - e.1));
+
                 for offset in offsets {
-                    let Ok(new_state) = self.curr_tetromino.peek_rotate(action) else {
+                    let Ok(new_state) = self.tetromino.peek_rotate(action) else {
                         continue;
                     };
-                    if self.is_valid_state(&new_state, *offset) {
-                        self.curr_tetromino.rotate(action).unwrap();
-                        self.curr_pos += *offset;
+                    if self.is_valid_state(&new_state, offset) {
+                        self.tetromino.rotate(action).unwrap();
+                        self.position += offset;
                         return Some(true);
                     }
                 }
                 Some(false)
             }
             TetrisAction::W => {
-                let offsets = CONFIG.wall_kick(
-                    &self.curr_tetromino.ttype,
-                    &self.curr_tetromino.rotation.counter_clockwise(),
+                let offsets_start = SETTINGS.wall_kick(
+                    &self.tetromino.ttype,
+                    &self.tetromino.rotation,
+                );
+                let offsets_end = SETTINGS.wall_kick(
+                    &self.tetromino.ttype,
+                    &self.tetromino.rotation.counter_clockwise(),
                 );
 
+                let offsets = zip(offsets_start, offsets_end)
+                    .map(|(&s, &e)| Position(s.0 - e.0, s.1 - e.1));
+
                 for offset in offsets {
-                    let Ok(new_state) = self.curr_tetromino.peek_rotate(action) else {
+                    let Ok(new_state) = self.tetromino.peek_rotate(action) else {
                         continue;
                     };
-                    if self.is_valid_state(&new_state, *offset) {
-                        self.curr_tetromino.rotate(action).unwrap();
-                        self.curr_pos += *offset;
+                    if self.is_valid_state(&new_state, offset) {
+                        self.tetromino.rotate(action).unwrap();
+                        self.position += offset;
                         return Some(true);
                     }
                 }
@@ -231,8 +255,8 @@ impl<'a> Simulator<'a> {
             }
             TetrisAction::L => {
                 let offset = Position(-1, 0);
-                if self.is_valid_state(&self.curr_tetromino.state(), offset) {
-                    self.curr_pos += offset;
+                if self.is_valid_state(&self.tetromino.state(), offset) {
+                    self.position += offset;
                     return Some(true);
                 }
                 Some(false)
@@ -240,8 +264,8 @@ impl<'a> Simulator<'a> {
             TetrisAction::R => {
                 let offset = Position(1, 0);
 
-                if self.is_valid_state(&self.curr_tetromino.state(), offset) {
-                    self.curr_pos += offset;
+                if self.is_valid_state(&self.tetromino.state(), offset) {
+                    self.position += offset;
                     return Some(true);
                 }
                 Some(false)
@@ -249,14 +273,14 @@ impl<'a> Simulator<'a> {
             TetrisAction::E => Some(true),
             TetrisAction::H => {
                 let mut offset = Position(0, -1);
-                while self.is_valid_state(&self.curr_tetromino.state(), offset) {
+                while self.is_valid_state(&self.tetromino.state(), offset) {
                     offset += Position(0, -1);
                 }
-                self.curr_pos += offset + Position(0, 1);
+                self.position += offset + Position(0, 1);
                 None
             }
-            TetrisAction::S => panic!(),
-            TetrisAction::Q => panic!(),
+            // obsolete
+            TetrisAction::S | TetrisAction::Q => panic!(),
         }
     }
 }
