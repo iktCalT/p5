@@ -6,9 +6,9 @@ use rand_xoshiro::Xoshiro128PlusPlus;
 
 use crate::bag_randomizer::BagRandomizer;
 use crate::board::Board;
-use crate::bot::{BoardState, GarbageLine};
+use crate::bot::GarbageLine;
 use crate::manager::GameManager;
-use crate::settings::CONFIG;
+use crate::setting::SETTINGS;
 use crate::tetromino::TetrisAction;
 
 /// Config shared by both players
@@ -33,11 +33,36 @@ pub struct Player {
 }
 
 impl Player {
+    /// Creates a fresh player. `seed` gives tetromino setup and garbage hole RNG.
+    pub fn new(seed: [u8; 16]) -> Self {
+        // To satisfy `GameManager::new`.
+        let (_tx, rx) = channel::<TetrisAction>();
+        let (tx_outcome, _rx_outcome) = channel();
+        let board = Board::new(SETTINGS.width, SETTINGS.height);
+        let bag = SETTINGS.bag();
+        let bag_randomizer = BagRandomizer::from_parts(bag.into_iter(), seed);
+        let game = GameManager::new(
+            SETTINGS.gravity,
+            SETTINGS.gravity_decrease,
+            SETTINGS.lock_delay,
+            rx,
+            tx_outcome,
+            board,
+            bag_randomizer,
+        );
+        Player {
+            game,
+            garbage_queue: VecDeque::new(),
+            garbage_rng: Xoshiro128PlusPlus::from_seed(seed),
+            topped_out: false,
+        }
+    }
+
     /// Add one garbage row to the bottom.
     // Return true if this pushed a cell to or above row `height` i.e. top out.
     fn apply_garbage_row(&mut self, hole_col: usize) -> bool {
-        self.game.board.add_garbage_row(hole_col);
-        self.game.board.is_topped_out()
+        self.game.board_mut().add_garbage_row(hole_col);
+        self.game.board().is_topped_out()
     }
 }
 
@@ -48,34 +73,11 @@ pub struct MultiplayerManager {
 }
 
 impl MultiplayerManager {
-    pub fn new() -> Self {
+    /// Server hands both bots the same seed.
+    pub fn new(seed: [u8; 16]) -> Self {
         Self {
-            players: [Self::make_player(), Self::make_player()],
-            garbage_queue_time: CONFIG.garbage_queue_time,
-        }
-    }
-
-    fn make_player() -> Player {
-        // To satisfy `GameManager::new`.
-        let (_tx, rx) = channel::<TetrisAction>();
-        let (tx_outcome, _rx_outcome) = channel();
-        let board = Board::new(CONFIG.width, CONFIG.height);
-        let bag = CONFIG.bag();
-        let bag_randomizer = BagRandomizer::from_parts(bag.into_iter(), CONFIG.seed);
-        let game = GameManager::new(
-            CONFIG.gravity,
-            CONFIG.gravity_decrease,
-            CONFIG.lock_delay,
-            rx,
-            tx_outcome,
-            board,
-            bag_randomizer,
-        );
-        Player {
-            game,
-            garbage_queue: VecDeque::new(),
-            garbage_rng: Xoshiro128PlusPlus::from_seed(CONFIG.seed),
-            topped_out: false,
+            players: [Player::new(seed), Player::new(seed)],
+            garbage_queue_time: SETTINGS.garbage_queue_time,
         }
     }
 
@@ -83,18 +85,12 @@ impl MultiplayerManager {
         (self.players[0].topped_out, self.players[1].topped_out)
     }
 
-    pub fn boards(&self) -> (BoardState, BoardState) {
-        (
-            self.players[0].game.to_board_state(),
-            self.players[1].game.to_board_state(),
-        )
-    }
-
-    pub fn garbages(&self) -> (&[GarbageLine], &[GarbageLine]) {
-        // TODO: replace the following with real garbage lines
-        // (&self.players[0].garbage_queue, &self.players[1].garbage_queue)
-        todo!()
-    }
+    // pub fn boards(&self) -> (crate::bot_old::BoardState, crate::bot_old::BoardState) {
+    //     (
+    //         self.players[0].game.to_board_state(),
+    //         self.players[1].game.to_board_state(),
+    //     )
+    // }
 
     /// Advances both boards by one frame and then resolves garbage.
     pub fn tick(&mut self, p1_action: TetrisAction, p2_action: TetrisAction) {
@@ -193,7 +189,7 @@ impl MultiplayerManager {
         if player.topped_out {
             return;
         }
-        let width = player.game.board.width;
+        let width = player.game.board().width;
         loop {
             let ready = player
                 .garbage_queue
@@ -208,6 +204,7 @@ impl MultiplayerManager {
             for _ in 0..block.num_rows_to_create {
                 if player.apply_garbage_row(hole_col) {
                     player.topped_out = true;
+                    player.game.garbage_cause_topping_out();
                     return;
                 }
             }

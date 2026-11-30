@@ -1,6 +1,6 @@
 use std::ops::{Add, AddAssign};
 
-use crate::{manager::ManagerError, settings::CONFIG};
+use crate::{manager::ManagerError, setting::SETTINGS};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum TetrominoType {
@@ -24,22 +24,6 @@ impl Into<TetrominoType> for &str {
             "t" => TetrominoType::T,
             "z" => TetrominoType::Z,
             _ => panic!("Cannot convert {} into TetrominoType", self),
-        }
-    }
-}
-
-impl Into<u8> for TetrisAction {
-    fn into(self) -> u8 {
-        match self {
-            TetrisAction::C => b'C',
-            TetrisAction::W => b'W',
-            TetrisAction::L => b'L',
-            TetrisAction::R => b'R',
-            TetrisAction::D => b'D',
-            TetrisAction::H => b'H',
-            TetrisAction::E => b'E',
-            TetrisAction::Q => b'Q',
-            TetrisAction::S => b'S'
         }
     }
 }
@@ -98,8 +82,23 @@ impl Into<TetrisAction> for char {
     }
 }
 
+impl Into<u8> for TetrisAction {
+    fn into(self) -> u8 {
+        match self {
+            TetrisAction::C => b'C',
+            TetrisAction::W => b'W',
+            TetrisAction::L => b'L',
+            TetrisAction::R => b'R',
+            TetrisAction::D => b'D',
+            TetrisAction::H => b'H',
+            TetrisAction::E => b'E',
+            _ => panic!()
+        }
+    }
+}
+
 #[repr(u8)]
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Rotation {
     Origin = 0,
     Right = 1,
@@ -180,14 +179,14 @@ impl Tetromino {
     }
 
     pub fn state(&self) -> &TetrominoState {
-        CONFIG.state(&self.ttype, &self.rotation)
+        SETTINGS.state(&self.ttype, &self.rotation)
     }
 
     /// Try to rotate, but don't change the actual states
     pub fn peek_rotate(&self, action: TetrisAction) -> Result<&TetrominoState, ManagerError> {
         match action {
-            TetrisAction::C => Ok(CONFIG.state(&self.ttype, &self.rotation.clockwise())),
-            TetrisAction::W => Ok(CONFIG.state(&self.ttype, &self.rotation.counter_clockwise())),
+            TetrisAction::C => Ok(SETTINGS.state(&self.ttype, &self.rotation.clockwise())),
+            TetrisAction::W => Ok(SETTINGS.state(&self.ttype, &self.rotation.counter_clockwise())),
             _ => Err(ManagerError::ActionError),
         }
     }

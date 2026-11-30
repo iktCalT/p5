@@ -4,7 +4,7 @@ use p5_tetris::{
     bag_randomizer::BagRandomizer,
     board::Board,
     manager::GameManager,
-    settings::CONFIG,
+    setting::SETTINGS,
     tetromino::{TetrisAction, TetrominoType},
 };
 
@@ -23,7 +23,7 @@ fn single_player_batch_test() {
 
         // Need to create a new manager, because
         // manager has no "reset game" function for now
-        let bag = CONFIG.bag();
+        let bag = SETTINGS.bag();
 
         let (tx, rx) = channel::<TetrisAction>();
         let (tx_outcome, rx_outcome) = channel();
@@ -36,7 +36,7 @@ fn single_player_batch_test() {
 
         println!("Current file: {:?}", input_path.file_name());
         let handle = std::thread::spawn(move || {
-            manager.run().unwrap();
+            manager.auto_run().unwrap();
             manager.show_as_string()
         });
 
